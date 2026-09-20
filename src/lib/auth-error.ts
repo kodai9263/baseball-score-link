@@ -17,10 +17,14 @@ function readAuthFailure(error: unknown) {
   };
 }
 
-export function describeAuthFailure(error: unknown) {
+export function describeAuthFailure(error: unknown, method: "email" | "google" = "email") {
   const { code, message, status } = readAuthFailure(error);
   const detail = `${code} ${message}`.toLowerCase();
   const reference = code || (status ? `HTTP ${status}` : "詳細不明");
+
+  if (method === "google") {
+    return "Googleでログインできませんでした。もう一度試すか、メールでログインしてください。";
+  }
 
   if (
     status === 429 ||
@@ -48,4 +52,14 @@ export function describeAuthFailure(error: unknown) {
 
 export function getAuthFailureLog(error: unknown) {
   return readAuthFailure(error);
+}
+
+export function describeAuthRedirectFailure(href: string) {
+  const url = new URL(href);
+  const params = new URLSearchParams(url.hash.slice(1));
+  const error = params.get("error") || url.searchParams.get("error");
+  if (!error) return "";
+  return error === "access_denied"
+    ? "ログインを中断しました。Googleで続けるか、メールでログインしてください。"
+    : "ログインを完了できませんでした。もう一度お試しください。";
 }

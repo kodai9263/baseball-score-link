@@ -2,6 +2,7 @@
 import { useEffect,useMemo,useRef,useState,type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
+import { observeAuthSession } from '@/lib/auth-session';
 import { BOOK_KEY,BOOK_LOCK,createBook,decodeBook,saveBook,type Scorebook } from '@/lib/scorebook';
 import { GAME_STORAGE_KEY } from '@/lib/game-storage';
 import { createCloudStore,cloudError,roleLabels,type CloudSnapshot,type TeamRole } from '@/lib/cloud-book';
@@ -35,13 +36,16 @@ export function AppGate({children}:{children:ReactNode}) {
   const [session,setSession]=useState<Session|null>(null);const [authReady,setAuthReady]=useState(!supabase);const [local,setLocal]=useState(!supabase);
   const [teams,setTeams]=useState<Team[]>([]);const [active,setActive]=useState('');const [generation,setGeneration]=useState(0);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
   const identity=useRef<string|undefined>(undefined);
+  const [authFailed,setAuthFailed]=useState(false);const [authAttempt,setAuthAttempt]=useState(0);
   useEffect(()=>{
-    if(!supabase)return;let live=true;let authChanged=false;
-    const applySession=(next:Session|null)=>{if(!live)return;if(identity.current!==next?.user.id){identity.current=next?.user.id;setTeams([]);setActive('');setError('');}setSession(next);setAuthReady(true);};
-    void supabase.auth.getSession().then(({data,error})=>{if(live&&!authChanged){applySession(data.session);if(error)setError('ログイン情報を確認できませんでした。');}});
-    const {data}=supabase.auth.onAuthStateChange((_event,next)=>{authChanged=true;applySession(next);});
-    return()=>{live=false;data.subscription.unsubscribe();};
-  },[]);
+    if(!supabase)return;
+    return observeAuthSession(supabase.auth,(next,event)=>{
+      if(identity.current!==next?.user.id){identity.current=next?.user.id;setTeams([]);setActive('');setError('');}
+      if(event==='SIGNED_IN')setLocal(false);
+      if(!next&&(!event||event==='INITIAL_SESSION')){try{if(localBook())setLocal(true);}catch{/* 保存済み記録を変更せず、開始画面から選べるようにする。 */}}
+      setSession(next);setAuthFailed(false);setAuthReady(true);
+    },()=>{setAuthFailed(true);setAuthReady(true);});
+  },[authAttempt]);
   useEffect(()=>{if(!session||!supabase||local)return;let live=true;
     const refresh=async()=>{const [t,m]=await Promise.all([supabase!.from('score_teams').select('id,name'),supabase!.from('score_memberships').select('team_id,role').eq('user_id',session.user.id)]);if(!live)return;if(t.error||m.error){setError(cloudError(t.error??m.error));return;}const found=(t.data??[]).map(team=>({...team,role:m.data?.find(row=>row.team_id===team.id)?.role as TeamRole})).filter(team=>team.role);setTeams(found);setActive(id=>found.some(team=>team.id===id)?id:found[0]?.id??'');setError('');};
     void refresh();const timer=setInterval(()=>void refresh(),20000);return()=>{live=false;clearInterval(timer);};
@@ -50,7 +54,8 @@ export function AppGate({children}:{children:ReactNode}) {
   const join=async(event:React.FormEvent<HTMLFormElement>,create:boolean)=>{event.preventDefault();if(busy||!supabase)return;setBusy(true);setError('');const data=new FormData(event.currentTarget);try{const result=create?await supabase.rpc('score_create_team',{p_name:String(data.get('team')),p_display_name:String(data.get('name'))}):await supabase.rpc('score_accept_invite',{p_token:String(data.get('token')).trim(),p_display_name:String(data.get('name'))});if(result.error)throw result.error;setActive(result.data);setGeneration(n=>n+1);}catch(e){setError(cloudError(e));}finally{setBusy(false);}};
   if(!authReady)return <p className={card}>ログインを確認しています…</p>;
   if(local)return <><div className="mx-auto max-w-3xl p-3 text-sm text-muted">端末保存モード{supabase?<button className="ml-3 min-h-11 underline" onClick={()=>setLocal(false)}>ログインしてチームで共有</button>:null}</div><LocalWorkspace>{children}</LocalWorkspace></>;
-  if(!session)return <section className={card}><AuthPanel/>{error?<p role="alert">{error}</p>:null}<button className="mt-4 min-h-11 underline" onClick={()=>setLocal(true)}>ログインせず端末内で使う</button></section>;
+  if(authFailed)return <section className={card}><p role="alert">ログイン情報を確認できませんでした。通信状況を確認して、もう一度お試しください。</p><button className="mt-3 min-h-11 rounded-control bg-primary px-4 text-white" onClick={()=>{setAuthReady(false);setAuthFailed(false);setAuthAttempt(n=>n+1);}}>もう一度確認する</button><button className="ml-3 min-h-11 underline" onClick={()=>setLocal(true)}>端末内で使う</button></section>;
+  if(!session)return <section className={card}><AuthPanel onUseLocal={()=>setLocal(true)}/>{error?<p role="alert">{error}</p>:null}</section>;
   return <><section className="mx-auto max-w-[1280px] space-y-3 p-4"><div className="flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1 break-all text-sm">{session.user.email}</span><button className="min-h-11 underline" onClick={async()=>{const {error}=await supabase!.auth.signOut({scope:'local'});if(error)setError('ログアウトできませんでした。再度お試しください。');}}>ログアウト</button></div>
     {teams.length?<label className="block">共有するチーム<select value={active} onChange={e=>setActive(e.target.value)} className="ml-2 min-h-11 max-w-full rounded-control border border-line px-3">{teams.map(team=><option key={team.id} value={team.id}>{team.name}（{roleLabels[team.role]}）</option>)}</select></label>:null}
     <details data-account-panel open={!teams.length} className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer font-bold">チームを作成・招待に参加</summary><div className="mt-3 grid gap-5 sm:grid-cols-2">
