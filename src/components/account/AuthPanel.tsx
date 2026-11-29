@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import Script from "next/script";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   describeAuthFailure,
   describeAuthRedirectFailure,
@@ -9,10 +10,13 @@ import {
 import { supabase } from "@/lib/supabase";
 
 export function AuthPanel({ onUseLocal }: { onUseLocal: () => void }) {
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+  const googleButton = useRef<HTMLDivElement>(null);
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState<"google" | "email" | null>(null);
   const [error, setError] = useState("");
+  const [googleReady, setGoogleReady] = useState(false);
 
   useEffect(() => {
     const message = describeAuthRedirectFailure(window.location.href);
@@ -25,21 +29,62 @@ export function AuthPanel({ onUseLocal }: { onUseLocal: () => void }) {
     window.history.replaceState(null, "", url.pathname + url.search);
   }, []);
 
-  const signInWithGoogle = async () => {
-    if (busy || !supabase) return;
-    setBusy("google");
-    setError("");
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo: window.location.origin + "/" },
+  useEffect(() => {
+    if (!googleReady || !googleClientId || !googleButton.current || !supabase) return;
+    const authClient = supabase;
+    let cancelled = false;
+
+    const prepareGoogleButton = async () => {
+      const nonceBytes = crypto.getRandomValues(new Uint8Array(32));
+      const nonce = btoa(String.fromCharCode(...nonceBytes));
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nonce));
+      const hashedNonce = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      if (cancelled || !googleButton.current) return;
+
+      google.accounts.id.initialize({
+        client_id: googleClientId,
+        nonce: hashedNonce,
+        use_fedcm_for_prompt: true,
+        callback: async response => {
+          if (cancelled) return;
+          if (!response.credential) {
+            setError("Googleでログインできませんでした。メールログインをお試しください。");
+            return;
+          }
+          setBusy("google");
+          setError("");
+          try {
+            const { error } = await authClient.auth.signInWithIdToken({
+              provider: "google",
+              token: response.credential,
+              nonce,
+            });
+            if (error) throw error;
+          } catch (caught) {
+            if (!cancelled) setError(describeAuthFailure(caught, "google"));
+          } finally {
+            if (!cancelled) setBusy(null);
+          }
+        },
       });
-      if (error) throw error;
-    } catch (caught) {
-      setError(describeAuthFailure(caught, "google"));
-      setBusy(null);
-    }
-  };
+      google.accounts.id.renderButton(googleButton.current, {
+        type: "standard",
+        shape: "rectangular",
+        theme: "outline",
+        text: "continue_with",
+        size: "large",
+        width: Math.min(400, googleButton.current.clientWidth),
+        logo_alignment: "left",
+      });
+    };
+
+    void prepareGoogleButton().catch(() => {
+      if (!cancelled) setError("Googleログインを読み込めませんでした。再読み込みするか、メールでログインしてください。");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [googleClientId, googleReady]);
 
   const sendEmail = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -82,21 +127,22 @@ export function AuthPanel({ onUseLocal }: { onUseLocal: () => void }) {
         <h2 className="font-bold">チームで共有・招待に参加</h2>
         <p className="mt-1 text-xs text-muted">一度ログインすれば、このブラウザでは次回からそのまま使えます。</p>
       </div>
-      <button
-        type="button"
-        disabled={busy !== null}
-        onClick={() => void signInWithGoogle()}
-        className="flex min-h-12 w-full items-center justify-center gap-3 rounded-control border border-line bg-white px-4 font-bold text-gray-800 disabled:opacity-50"
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0">
-          <path fill="#4285F4" d="M21.8 12.2c0-.7-.1-1.4-.2-2.2H12v4.2h5.5c-.2 1.2-1 2.2-2.1 2.9v2.4h3.4c2-1.8 3-4.3 3-7.3Z"/>
-          <path fill="#34A853" d="M12 22c2.7 0 5-.9 6.8-2.5l-3.4-2.4c-.9.6-2 .9-3.4.9-2.6 0-4.8-1.8-5.6-4.2H2.9v2.5A10 10 0 0 0 12 22Z"/>
-          <path fill="#FBBC05" d="M6.4 13.8a6 6 0 0 1 0-3.6V7.7H2.9a10 10 0 0 0 0 8.6l3.5-2.5Z"/>
-          <path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.9 1.5l2.9-2.9A9.6 9.6 0 0 0 12 2a10 10 0 0 0-9.1 5.7l3.5 2.5C7.2 7.8 9.4 6 12 6Z"/>
-        </svg>
-        {busy === "google" ? "Googleへ移動しています…" : "Googleで続ける"}
-      </button>
-      <p className="text-xs text-muted">招待に参加する場合は、招待されたメールアドレスのGoogleアカウントを選んでください。</p>
+      {googleClientId ? (
+        <>
+          <Script
+            src="https://accounts.google.com/gsi/client"
+            strategy="afterInteractive"
+            onReady={() => setGoogleReady(true)}
+            onError={() => setError("Googleログインを読み込めませんでした。再読み込みするか、メールでログインしてください。")}
+          />
+          <div
+            ref={googleButton}
+            aria-label="Googleで続ける"
+            className={busy !== null ? "pointer-events-none min-h-11 opacity-50" : "min-h-11"}
+          />
+          <p className="text-xs text-muted">招待に参加する場合は、招待されたメールアドレスのGoogleアカウントを選んでください。</p>
+        </>
+      ) : null}
       <details className="rounded-control border border-line p-3">
         <summary className="min-h-11 cursor-pointer content-center font-medium">メールでログインする</summary>
         <form className="mt-3 space-y-4" onSubmit={sendEmail}>

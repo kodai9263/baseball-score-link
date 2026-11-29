@@ -60,6 +60,6 @@ export function describeAuthRedirectFailure(href: string) {
   const error = params.get("error") || url.searchParams.get("error");
   if (!error) return "";
   return error === "access_denied"
-    ? "ログインを中断しました。Googleで続けるか、メールでログインしてください。"
+    ? "ログインを中断しました。Googleまたはメールで、もう一度お試しください。"
     : "ログインを完了できませんでした。もう一度お試しください。";
 }
