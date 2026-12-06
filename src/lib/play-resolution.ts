@@ -4,7 +4,7 @@ import type { Base, GameState, PlateAppearanceResult, PlayDetails, RunnerMovemen
 
 const runnerResults: PlateAppearanceResult[] = ["stolen_base", "caught_stealing", "balk", "wild_pitch", "passed_ball", "runner_error", "tag_out", "rundown"];
 export const isRunnerResult = (result: PlateAppearanceResult) => runnerResults.includes(result);
-const outResults: PlateAppearanceResult[] = ["strikeout", "groundout", "flyout", "foul_fly", "lineout", "sacrifice", "double_play"];
+const outResults: PlateAppearanceResult[] = ["strikeout", "swinging_strikeout", "groundout", "flyout", "foul_fly", "lineout", "sacrifice", "double_play"];
 const bases: Base[] = ["first", "second", "third"];
 const rank = { batter: 0, first: 1, second: 2, third: 3, home: 4, out: 5 };
 
@@ -66,7 +66,7 @@ export function resolveMovements(
   if (result === "fielders_choice" && batter?.to === "out") return fail("野手選択は打者の出塁先を指定してください。");
   const isThirdOut = game.outs + outs.length === 3;
   const lastOut = outs.find(move => move.outOrder === outs.length);
-  const batterBeforeFirst = isThirdOut && lastOut?.from === "batter" && ["strikeout", "groundout", "sacrifice", "double_play"].includes(result);
+  const batterBeforeFirst = isThirdOut && lastOut?.from === "batter" && ["strikeout", "swinging_strikeout", "groundout", "sacrifice", "double_play"].includes(result);
   const caughtFly = isThirdOut && lastOut?.from === "batter" && ["flyout", "foul_fly", "lineout"].includes(result);
   if (isThirdOut && !batterBeforeFirst && !caughtFly && !thirdOutKind) return fail("3アウト目の種類を選択してください。");
   const effectiveKind = caughtFly ? "caught_fly" : batterBeforeFirst ? "batter_before_first" : thirdOutKind;

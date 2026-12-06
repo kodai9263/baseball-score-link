@@ -12,7 +12,7 @@ export function advanceRunners(
   let nextBases: RunnerState = { first: null, second: null, third: null };
   let outsAdded = 0;
 
-  if (result === "strikeout" || result === "groundout" || result === "flyout" || result === "foul_fly" || result === "lineout" || result === "double_play") {
+  if (result === "strikeout" || result === "swinging_strikeout" || result === "groundout" || result === "flyout" || result === "foul_fly" || result === "lineout" || result === "double_play") {
     outsAdded = 1;
     nextBases = bases;
   }

@@ -9,7 +9,7 @@ type RecordBarProps = {
   canRecord?: boolean;
   onRecord: () => void;
   onUndo: () => void;
-  /** 保存処理を足したときに二重送信を止めるための口。現状は常に false */
+  /** 保存が完了するまで二重送信を止める。 */
   pending?: boolean;
 };
 
@@ -45,7 +45,7 @@ export function RecordBar({
           className="inline-flex min-h-[52px] flex-1 select-none items-center justify-center gap-2 rounded-control bg-action px-4 text-[17px] font-bold text-white transition-colors duration-150 hover:bg-action-hover active:bg-action-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Check size={20} aria-hidden="true" />
-          この内容で記録
+          {pending ? "保存中…" : "この内容で記録"}
         </button>
 
         <button

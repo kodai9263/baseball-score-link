@@ -12,6 +12,7 @@ export type PlateAppearanceResult =
   | "walk"
   | "hit_by_pitch"
   | "strikeout"
+  | "swinging_strikeout"
   | "groundout"
   | "flyout"
   | "error"

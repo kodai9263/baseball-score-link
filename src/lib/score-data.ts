@@ -45,6 +45,7 @@ export const resultLabels: Record<PlateAppearanceResult, { label: string; notati
   walk: { label: "四球", notation: "BB" },
   hit_by_pitch: { label: "死球", notation: "HBP" },
   strikeout: { label: "三振", notation: "K" },
+  swinging_strikeout: { label: "空振り三振", notation: "SK" },
   groundout: { label: "ゴロアウト", notation: "GO" },
   flyout: { label: "フライアウト", notation: "FO" },
   error: { label: "失策出塁", notation: "E" },
@@ -118,7 +119,7 @@ export const resultGroups: Array<{
 }> = [
   { id: "hit", label: "安打", results: ["single", "double", "triple", "home_run"] },
   { id: "reach", label: "出塁", results: ["walk", "hit_by_pitch", "error"] },
-  { id: "out", label: "アウト", results: ["strikeout", "groundout", "flyout", "sacrifice"] }
+  { id: "out", label: "アウト", results: ["strikeout", "swinging_strikeout", "groundout", "flyout", "sacrifice"] }
 ];
 
 

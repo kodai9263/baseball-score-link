@@ -3,6 +3,7 @@ import { applyPlayEvent, undoLastPlay } from "./game-engine";
 import { decodeGame, encodeGame, GAME_STORAGE_KEY, saveGame } from "./game-storage";
 import { getCurrentLineupSlot, initialGameState } from "./score-data";
 import { isRunnerResult, resolveMovements, suggestedMovements } from "./play-resolution";
+import { paperSymbol } from "./paper-symbol";
 import { buildPlayNotation } from "./play-details";
 import { buildCellRecord, buildPlayerSummary } from "./paper-score";
 import type { GameState, PlateAppearanceResult, PlayDetails, RunnerMovement } from "./types";
@@ -89,5 +90,30 @@ describe("記録の保存と復元", () => {
     expect(() => saveGame(storage, previous, initialGameState)).toThrow("QuotaExceededError");
     expect(storage.getItem()).toBe(previous);
     expect(GAME_STORAGE_KEY).toContain("v1");
+  });
+});
+
+
+describe("空振り三振SK", () => {
+  it("走者を残して1アウト・1打数とし、保存と紙スコアにSKを残す", () => {
+    const before = record(initialGameState, "single", [], { direction: 7 });
+    const after = decodeGame(encodeGame(record(before, "swinging_strikeout")));
+    expect(after.outs).toBe(1);
+    expect(after.bases.first).toBe("p1");
+    expect(after.battingOrderIndex.top).toBe(2);
+    expect(after.events[1].notation).toBe("SK");
+    expect(paperSymbol(after.events[1]).text).toBe("SK");
+    expect(buildPlayerSummary(after.events, "p2")).toMatchObject({ atBats: 1, hits: 0 });
+    expect(undoLastPlay(after, initialGameState)).toEqual(before);
+  });
+  it("3アウト目では生還を指定しても得点にせず、保存後も裏へ進む", () => {
+    let game = record(initialGameState, "triple", [], { direction: 8 });
+    game = record(record(game, "strikeout"), "strikeout");
+    game = record(game, "swinging_strikeout", [{ to: "home", scoredBeforeThirdOut: true }]);
+    const after = decodeGame(encodeGame(game));
+    expect(after.awayScore).toBe(0);
+    expect(after.half).toBe("bottom");
+    expect(after.outs).toBe(0);
+    expect(after.events.at(-1)?.notation).toBe("SK");
   });
 });

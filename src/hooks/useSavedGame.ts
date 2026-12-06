@@ -11,6 +11,7 @@ export function useSavedGame() {
   const match=book.matches.find(item=>item.id===book.activeId)!;const game=match.game;
   const [ready,setReady]=useState(false);const [pending,setPending]=useState(false);const [error,setError]=useState('');const [saved,setSaved]=useState(false);const [blocked,setBlocked]=useState(false);
   const raw=useRef<string|null>(null);const legacyRaw=useRef<string|null>(null);const revision=useRef(cloud?.initial.revision??0);const busy=useRef(false);
+  const [saveVersion,setSaveVersion]=useState(0);
   const canEdit=store?.role!=='viewer';
   useEffect(()=>{
     let live=true;
@@ -30,12 +31,12 @@ export function useSavedGame() {
     if(!ready||busy.current||!canEdit)return false;busy.current=true;setPending(true);
     try{if(store){revision.current=await store.save(next,revision.current,crypto.randomUUID());}
       else{await navigator.locks.request(BOOK_LOCK,()=>{raw.current=saveBook(localStorage,raw.current,legacyRaw.current,next);});}
-      setBook(next);setSaved(true);setError('');return true;
+      setBook(next);setSaved(true);setSaveVersion(version=>version+1);setError('');return true;
     }catch(cause){if(store){setError(`${cloudError(cause)} 最新の記録を読み直して保存結果を確認してください。`);setReady(false);}
       else{const conflict=cause instanceof Error&&cause.message.startsWith('別の画面');setError(conflict?cause.message:'保存できませんでした。今回の操作は反映していません。空き容量・設定を確認して再度お試しください。');if(conflict)setReady(false);}return false;
     }finally{busy.current=false;setPending(false);}
   };
   const selectMatch=(id:string)=>{if(!pending&&book.matches.some(item=>item.id===id))setBook(current=>({...current,activeId:id}));};
   const commit=(next:GameState)=>commitBook({...book,matches:book.matches.map(item=>item.id===match.id?{...item,game:next}:item)});
-  return {book,match,game,commit,commitBook,selectMatch,ready,pending,error,saved,blocked,canEdit,cloud:!!store};
+  return {book,match,game,commit,commitBook,selectMatch,ready,pending,error,saved,blocked,canEdit,saveVersion,cloud:!!store};
 }

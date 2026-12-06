@@ -8,6 +8,7 @@ import { LineScore, buildLineScoreRows } from "@/components/score/LineScore";
 import { Panel } from "@/components/score/Panel";
 import { PaperScorePreview } from "@/components/score/PaperScorePreview";
 import { RecentPlays } from "@/components/score/RecentPlays";
+import { SaveNotice } from "@/components/score/SaveNotice";
 import { RecordBar } from "@/components/score/RecordBar";
 import { ResultPicker } from "@/components/score/ResultPicker";
 import { RunnerMovementEditor } from "@/components/score/RunnerMovementEditor";
@@ -31,7 +32,7 @@ import type { PlateAppearanceResult, PlayDetails, PlayEvent, RunnerMovement, Thi
 export default function Home() { return <AppGate><ScoreApp /></AppGate>; }
 
 function ScoreApp() {
-  const { book, match, game, commit, commitBook, selectMatch, ready, pending, error: storageError, saved, blocked, canEdit, cloud } = useSavedGame();
+  const { book, match, game, commit, commitBook, selectMatch, ready, pending, error: storageError, saved, blocked, canEdit, cloud, saveVersion } = useSavedGame();
   const [view, setView] = useState<"score" | "members">("score");
   const [selectedMember, setSelectedMember] = useState<string | null>(null);
   const teams = match.teams;
@@ -92,6 +93,7 @@ function ScoreApp() {
     <MatchContext.Provider value={{ getPlayer, teams, lineups: match.lineups, changes: match.changes ?? [], dh: match.dh, openMember, storageLabel: cloud ? "チームにクラウド保存" : "このブラウザに保存" }}>
     <div className="min-h-dvh">
       <GameHeader status={game.status} />
+      {saveVersion > 0 && !pending && !storageError ? <SaveNotice key={saveVersion} cloud={cloud} /> : null}
 
       <nav aria-label="メインメニュー" className="mx-auto flex max-w-[1280px] gap-2 px-4 pt-3 sm:px-6 lg:px-8">
         {([ ["score", "スコア入力"], ["members", "メンバー・成績"] ] as const).map(([id, label]) => <button key={id} type="button" disabled={!ready} aria-current={view === id ? "page" : undefined} onClick={() => setView(id)} className={`min-h-11 rounded-control px-4 text-sm font-bold ${view === id ? "bg-primary text-white" : "border border-line bg-surface text-ink"}`}>{label}</button>)}
