@@ -27,6 +27,7 @@ import { MemberPanel } from "@/components/members/MemberPanel";
 import { MatchManager } from "@/components/members/MatchManager";
 import { AppGate } from "@/components/account/AppGate";
 import { useSavedGame } from "@/hooks/useSavedGame";
+import { localStorageLabel } from "@/lib/native-platform";
 import type { PlateAppearanceResult, PlayDetails, PlayEvent, RunnerMovement, ThirdOutKind } from "@/lib/types";
 
 export default function Home() { return <AppGate><ScoreApp /></AppGate>; }
@@ -90,7 +91,7 @@ function ScoreApp() {
   if (!ready && !storageError) return <p role="status" className="m-6">保存した記録を確認しています…</p>;
 
   return (
-    <MatchContext.Provider value={{ getPlayer, teams, lineups: match.lineups, changes: match.changes ?? [], dh: match.dh, openMember, storageLabel: cloud ? "チームにクラウド保存" : "このブラウザに保存" }}>
+    <MatchContext.Provider value={{ getPlayer, teams, lineups: match.lineups, changes: match.changes ?? [], dh: match.dh, openMember, storageLabel: cloud ? "チームにクラウド保存" : `${localStorageLabel}に保存` }}>
     <div className="min-h-dvh">
       <GameHeader status={game.status} />
       {saveVersion > 0 && !pending && !storageError ? <SaveNotice key={saveVersion} cloud={cloud} /> : null}
@@ -137,7 +138,7 @@ function ScoreApp() {
             </p>
             <BatterCard order={currentLineup.order} player={currentBatter} />
             <p role="status" className="mt-2 text-xs text-muted">
-              {pending ? "保存中…" : !ready ? storageError ? "記録を一時停止しています" : "保存済みの記録を確認しています" : saved ? cloud ? "チームに保存済み" : "このブラウザに保存済み" : "記録すると、このブラウザに自動保存します"}
+              {pending ? "保存中…" : !ready ? storageError ? "記録を一時停止しています" : "保存済みの記録を確認しています" : saved ? cloud ? "チームに保存済み" : `${localStorageLabel}に保存済み` : `記録すると、${localStorageLabel}に自動保存します`}
             </p>
             {storageError ? <p role="alert" className="mt-2 text-sm text-action">{storageError}</p> : null}
             <fieldset disabled={!ready || pending || !canEdit}>

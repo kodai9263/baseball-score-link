@@ -12,7 +12,7 @@ export function useSavedGame() {
   const [ready,setReady]=useState(false);const [pending,setPending]=useState(false);const [error,setError]=useState('');const [saved,setSaved]=useState(false);const [blocked,setBlocked]=useState(false);
   const raw=useRef<string|null>(null);const legacyRaw=useRef<string|null>(null);const revision=useRef(cloud?.initial.revision??0);const busy=useRef(false);
   const [saveVersion,setSaveVersion]=useState(0);
-  const canEdit=store?.role!=='viewer';
+  const canEdit=store?store.role!=='viewer'&&store.writable:true;
   useEffect(()=>{
     let live=true;
     if(store){setReady(true);setSaved(true);

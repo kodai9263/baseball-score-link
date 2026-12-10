@@ -1,0 +1,26 @@
+import {beforeEach,describe,it,expect,vi} from 'vitest';
+const mocks=vi.hoisted(()=>({transaction:vi.fn(),renewal:vi.fn(),notification:vi.fn(),info:vi.fn(),statuses:vi.fn()}));
+vi.mock('@apple/app-store-server-library',async original=>{
+  const actual=await original<typeof import('@apple/app-store-server-library')>();
+  return {...actual,SignedDataVerifier:class{verifyAndDecodeTransaction=mocks.transaction;verifyAndDecodeRenewalInfo=mocks.renewal;verifyAndDecodeNotification=mocks.notification;},AppStoreServerAPIClient:class{getTransactionInfo=mocks.info;getAllSubscriptionStatuses=mocks.statuses;}};
+});
+vi.mock('../../supabase/functions/_shared/apple-config.ts',async original=>{
+  const actual=await original<typeof import('../../supabase/functions/_shared/apple-config.ts')>();
+  return {...actual,getAppleBillingConfig:()=>config};
+});
+import {normalizeVerifiedAppleTransaction,verifyApplePurchase} from '../../supabase/functions/_shared/apple-verification.ts';
+import type {AppleBillingConfig} from '../../supabase/functions/_shared/apple-types.ts';
+const owner='10000000-0000-0000-0000-000000000001';
+const config:AppleBillingConfig={environment:'Production',sandboxReviewAccountTokens:[],bundleId:'com.kodai.baseballscorelink',appAppleId:123,subscriptionGroupId:'456',products:{monthly:'com.kodai.baseballscorelink.team.monthly'},keyId:'KEY',issuerId:'ISSUER',privateKey:'test-only'};
+const now=Date.now();
+const transaction={bundleId:config.bundleId,environment:'Production',subscriptionGroupIdentifier:'456',productId:config.products.monthly,type:'Auto-Renewable Subscription',inAppOwnershipType:'PURCHASED',transactionId:'123',originalTransactionId:'120',appAccountToken:owner,purchaseDate:now-1000,expiresDate:now+3600000,signedDate:now};
+const jws='e30.e30.signature';
+beforeEach(()=>{vi.clearAllMocks();mocks.transaction.mockResolvedValue({...transaction});mocks.info.mockResolvedValue({signedTransactionInfo:jws});mocks.statuses.mockResolvedValue({environment:'Production',bundleId:config.bundleId,appAppleId:123,data:[{subscriptionGroupIdentifier:'456',lastTransactions:[{originalTransactionId:'120',status:1,signedTransactionInfo:jws}]}]});});
+describe('Appleの検証後データの制約',()=>{
+ it('正しいスコア商品の取引だけを正規化する',()=>{expect(normalizeVerifiedAppleTransaction(transaction,config).appAccountToken).toBe(owner);});
+ it.each([{bundleId:'app.carpool.mobile'},{productId:'other'},{environment:'Sandbox'},{subscriptionGroupIdentifier:'999'},{appAccountToken:'bad'},{inAppOwnershipType:'FAMILY_SHARED'},{expiresDate:0},{signedDate:now+3600000}])('別アプリ・商品・環境・不正な日時を拒否 %j',change=>{expect(()=>normalizeVerifiedAppleTransaction({...transaction,...change},config)).toThrow();});
+ it('他アカウントの購入を拒否する',async()=>{await expect(verifyApplePurchase({transactionId:'123'},'20000000-0000-0000-0000-000000000002')).rejects.toMatchObject({code:'account_mismatch'});expect(mocks.statuses).not.toHaveBeenCalled();});
+ it('古い取引の再送でも現在の返金状態を採用する',async()=>{mocks.transaction.mockResolvedValueOnce(transaction).mockResolvedValueOnce({...transaction,revocationDate:now});mocks.statuses.mockResolvedValue({environment:'Production',bundleId:config.bundleId,appAppleId:123,data:[{subscriptionGroupIdentifier:'456',lastTransactions:[{originalTransactionId:'120',status:5,signedTransactionInfo:jws}]}]});expect((await verifyApplePurchase({transactionId:'123'},owner)).status).toBe('revoked');expect(mocks.statuses).toHaveBeenCalledWith('120');});
+ it('Apple APIの障害を購入成功にしない',async()=>{mocks.statuses.mockRejectedValue(new Error('network'));await expect(verifyApplePurchase({transactionId:'123'},owner)).rejects.toMatchObject({code:'verification_unavailable'});});
+ it('署名検証失敗では契約状態を取得しない',async()=>{mocks.transaction.mockRejectedValue(new Error('invalid signature'));await expect(verifyApplePurchase({transactionId:'123'},owner)).rejects.toThrow();expect(mocks.statuses).not.toHaveBeenCalled();});
+});

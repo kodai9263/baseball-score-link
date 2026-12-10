@@ -1,16 +1,31 @@
 "use client";
 import { useRef, useState } from "react";
 import { decodeBook, encodeBook, localDate, type Scorebook } from "@/lib/scorebook";
+import { exportNativeBackup, isIOSBuild } from "@/lib/native-platform";
 
 export function BackupPanel({ book, disabled, restore, readOnly = false }: { book: Scorebook; disabled: boolean; readOnly?: boolean; restore: (book: Scorebook) => Promise<boolean> }) {
   const [preview, setPreview] = useState<Scorebook | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [backedUp, setBackedUp] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const readVersion = useRef(0);
   const current = encodeBook(book);
-  const download = () => {
+  const download = async () => {
+    if (exporting) return;
+    setError(""); setMessage("");
+    if (isIOSBuild) {
+      setExporting(true);
+      try {
+        if (await exportNativeBackup(current, `scorebook-${localDate()}.json`)) {
+          setBackedUp(current);
+          setMessage("バックアップをファイルに保存しました。");
+        } else { setMessage("保存をキャンセルしました。"); }
+      } catch { setError("バックアップを保存できませんでした。保存先を確認して再度お試しください。"); }
+      finally { setExporting(false); }
+      return;
+    }
     const url = URL.createObjectURL(new Blob([current], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
@@ -23,7 +38,7 @@ export function BackupPanel({ book, disabled, restore, readOnly = false }: { boo
   return <details className="rounded-card border border-line bg-surface p-4">
     <summary className="cursor-pointer text-sm font-bold">データのバックアップ・復元</summary>
     <p className="my-3 text-sm text-muted">すべてのメンバー・試合をファイルに保存できます。別の端末や公開先へ移すときにも使えます。ファイルにはメンバー名が含まれます。</p>
-    <button type="button" disabled={disabled} onClick={download} className="min-h-11 rounded-control border border-primary px-4 text-sm font-bold text-primary disabled:opacity-50">バックアップを書き出す</button>
+    <button type="button" disabled={disabled || exporting} onClick={() => void download()} className="min-h-11 rounded-control border border-primary px-4 text-sm font-bold text-primary disabled:opacity-50">{exporting ? "保存先を選択中…" : "バックアップを書き出す"}</button>
     <label className="mt-4 block text-sm font-bold">バックアップから復元する
       <input ref={fileRef} type="file" accept=".json,application/json" disabled={disabled || readOnly} className="mt-2 block w-full min-w-0 text-sm" onChange={async event => {
         const file = event.target.files?.[0];

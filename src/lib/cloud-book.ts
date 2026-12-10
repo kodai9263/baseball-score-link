@@ -8,11 +8,13 @@ export interface CloudStore {
   teamId: string;
   teamName: string;
   role: TeamRole;
+  writable: boolean;
   load: () => Promise<CloudSnapshot>;
   save: (book: Scorebook, revision: number, writeId: string) => Promise<number>;
 }
 export function cloudError(error: unknown): string {
   const message = error && typeof error === 'object' && 'message' in error ? String(error.message) : '';
+  if (message.includes('SUBSCRIPTION_REQUIRED')) return 'チームプランの利用期限を確認してください。記録の閲覧・バックアップは引き続き使えます。';
   if (message.includes('REVISION_CONFLICT')) return '別の人が記録を更新しました。最新の記録を読み直してください。';
   if (message.includes('FORBIDDEN') || message.includes('AUTH_REQUIRED')) return 'このチームの操作権限がありません。ログインと権限を確認してください。';
   if (message.includes('LAST_ADMIN')) return '最後の管理者は変更できません。先に別の人を管理者にしてください。';
@@ -21,8 +23,8 @@ export function cloudError(error: unknown): string {
   if (message.includes('INVALID_BOOK')) return '記録の形式または容量が保存条件に合いません。バックアップを保管して内容を確認してください。';
   return '通信または設定の問題で処理できませんでした。再度お試しください。';
 }
-export function createCloudStore(client: SupabaseClient, teamId: string, teamName: string, role: TeamRole): CloudStore {
-  return { teamId, teamName, role,
+export function createCloudStore(client: SupabaseClient, teamId: string, teamName: string, role: TeamRole, writable = true): CloudStore {
+  return { teamId, teamName, role, writable,
     async load() {
       const { data, error } = await client.from('score_books').select('data,revision').eq('team_id',teamId).maybeSingle();
       if (error) throw error;
@@ -32,6 +34,7 @@ export function createCloudStore(client: SupabaseClient, teamId: string, teamNam
     },
     async save(book, revision, writeId) {
       if (role === 'viewer') throw new Error('FORBIDDEN');
+      if (!writable) throw new Error('SUBSCRIPTION_REQUIRED');
       const raw = encodeBook(book);
       decodeBook(raw);
       if (new TextEncoder().encode(raw).length > 10 * 1024 * 1024) throw new Error('記録が10MBを超えています。');

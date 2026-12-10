@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
+import { localStorageLabel } from "@/lib/native-platform";
 
 /** 保存成功の応答を受けた操作だけに表示する。 */
 export function SaveNotice({ cloud }: { cloud: boolean }) {
@@ -17,7 +18,7 @@ export function SaveNotice({ cloud }: { cloud: boolean }) {
       <CheckCircle2 size={28} className="shrink-0" aria-hidden="true" />
       <div>
         <p className="text-lg font-bold">保存しました</p>
-        <p className="text-sm">{cloud ? "チームの記録に反映しました" : "このブラウザに記録を保存しました"}</p>
+        <p className="text-sm">{cloud ? "チームの記録に反映しました" : `${localStorageLabel}に記録を保存しました`}</p>
       </div>
     </div>
   );

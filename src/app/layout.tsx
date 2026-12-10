@@ -17,7 +17,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ja">
-      <body>{children}</body>
+      <body>{children}<footer data-account-panel className="mx-auto flex max-w-3xl flex-wrap gap-5 p-5 pb-24 text-sm text-muted print:hidden"><a className="min-h-11 content-center underline" href="/privacy/">プライバシーポリシー</a><a className="min-h-11 content-center underline" href="/support/">使い方・お問い合わせ</a></footer></body>
     </html>
   );
 }

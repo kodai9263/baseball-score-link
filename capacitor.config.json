@@ -1,0 +1,11 @@
+{
+  "appId": "com.kodai.baseballscorelink",
+  "appName": "スコア連携",
+  "webDir": "out",
+  "loggingBehavior": "none",
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#f8fafc",
+    "preferredContentMode": "mobile"
+  }
+}
