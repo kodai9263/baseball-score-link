@@ -1,10 +1,10 @@
 import { Buffer } from "node:buffer";
 import {
-  APIError, APIException, AppStoreServerAPIClient, Environment, SignedDataVerifier, Status,
+  APIError, APIException, Status,
   VerificationException, VerificationStatus,
   type JWSTransactionDecodedPayload, type JWSRenewalInfoDecodedPayload,
 } from "@apple/app-store-server-library";
-import roots from "./apple-roots.json" with { type: "json" };
+import { createAppleClients } from "./apple-clients.ts";
 import { APPLE_ACCOUNT_TOKEN_PATTERN, getAppleBillingConfig } from "./apple-config.ts";
 import { isAppleEnvironmentAllowed } from "./apple-config.ts";
 import {
@@ -23,21 +23,13 @@ function requireJws(value: unknown): asserts value is string {
   if (typeof value !== "string" || value.length > 100_000 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value)) invalid();
 }
 
-function requireConfig() {
-  const config = getAppleBillingConfig();
+async function requireConfig() {
+  const config = await getAppleBillingConfig();
   if (!config) throw new AppleBillingError("not_configured");
   return config;
 }
 
-function createClients(config: AppleBillingConfig) {
-  const environment = config.environment === "Production" ? Environment.PRODUCTION : Environment.SANDBOX;
-  // Apple公式CAから取得した公開DER証明書。オンライン失効確認も無効化しない。
-  // https://www.apple.com/certificateauthority/AppleRootCA-G3.cer
-  const verifier = new SignedDataVerifier(roots.map((root) => Buffer.from(root, "base64")), true,
-    environment, config.bundleId, config.appAppleId);
-  const client = new AppStoreServerAPIClient(config.privateKey, config.keyId, config.issuerId, config.bundleId, environment);
-  return { config, verifier, client };
-}
+const createClients = createAppleClients;
 
 // 未検証payloadは接続先の選択にだけ使う。権限は必ずこの後のApple署名・所有者検証で判断する。
 function sandboxHint(jws: string, notification = false): boolean {
@@ -153,7 +145,17 @@ async function verified<T>(work: () => Promise<T>): Promise<T> {
     ]);
   } catch (error) {
     if (error instanceof AppleBillingError) throw error;
-    if (error instanceof VerificationException && error.status !== VerificationStatus.RETRYABLE_VERIFICATION_FAILURE) invalid();
+    if (error instanceof VerificationException && error.status !== VerificationStatus.RETRYABLE_VERIFICATION_FAILURE) {
+      console.error('score_apple_signature_failed', error.status);
+      const cause=error.cause;
+      // SDKの例外本文は秘密情報を含む可能性があるため、既知の処理名だけに分類する。
+      console.error('score_apple_signature_stage', !cause ? 'certificate_checks' :
+        cause.stack?.includes('validateAsymmetricKey') ? 'jwt_key_details' :
+        cause.stack?.includes('checkOCSPStatus') ? 'ocsp' :
+        cause.stack?.includes('verifyCertificateChain') ? 'certificate_chain' : 'sdk_runtime');
+      invalid();
+    }
+    console.error('score_apple_verification_failed', error instanceof VerificationException ? 'retryable_verification' : error instanceof APIException ? 'apple_api' : 'runtime');
     // SDKの例外にはリクエスト情報が含まれ得るため、クライアントへ渡さず共通の文言にする。
     throw new AppleBillingError("verification_unavailable");
   } finally { clearTimeout(timer); }
@@ -163,7 +165,7 @@ export function verifyApplePurchase(
   input: { signedTransaction?: string; transactionId?: string }, expectedAppAccountToken: string,
 ): Promise<VerifiedAppleSubscription> {
   return verified(async () => {
-    const config = requireConfig();
+    const config = await requireConfig();
     let clients = createClients(config);
     let jws = input.signedTransaction;
     if (jws && config.environment === 'Production' && sandboxHint(jws)) {
@@ -194,7 +196,7 @@ export function verifyApplePurchase(
 export function verifyAppleNotification(signedPayload: string): Promise<VerifiedAppleNotification> {
   return verified(async () => {
     requireJws(signedPayload);
-    const config = requireConfig();
+    const config = await requireConfig();
     const sandbox = config.environment === 'Production' && sandboxHint(signedPayload, true);
     if (sandbox && config.sandboxReviewAccountTokens.length === 0) invalid();
     const clients = createClients(sandbox ? { ...config, environment: 'Sandbox' } : config);

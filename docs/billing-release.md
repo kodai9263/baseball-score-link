@@ -78,3 +78,52 @@ Webフロントエンドの本番デプロイ・Git pushは未実施。
 既存のテスト専用DBに対し、初回は`tests/bootstrap.sql`、基礎スキーマ、課金SQLの順で準備する。`service_role`のテスト用ロールも必要。以降は`billing-isolation.sql`、`billing-hardening.sql`、`tests/account-bootstrap.sql`、`account-deletion.sql`、`billing-test-teams.sql`、`billing-owner-recovery.sql`を順に適用する。
 
 `tests/team_cloud.sql`、`tests/billing.sql`、`tests/account-deletion.sql`はいずれもトランザクションをROLLBACKする。`tests/account-bootstrap.sql`は配車と認証の最小構成を再現するためのローカル専用SQLであり、本番に適用しない。
+
+## Apple商品登録（2026-12-11）
+
+- アプリApple ID：`6845943422`。サブスクリプショングループID：`22691315`。グループ参照名：スコア連携 チームプラン、日本語表示名：チームプラン。
+- 商品Apple ID：`6845945427`。製品ID：`com.kodai.baseballscorelink.team.monthly`、1か月自動更新。
+- 日本の価格500円を保存し、商品の配信地域を日本だけに設定。表示名「チームプラン（月額）」、説明「1チームのスコアを共有・共同編集・端末間同期。管理者1名の購入でメンバーも利用できます。」を保存。
+- 本番・SandboxのApp Storeサーバ通知URLを、どちらも`https://wfdwvvdyukczellzdakl.supabase.co/functions/v1/score-apple-notifications`へ保存。
+- Appleの購入検証キー・Issuer ID・Key ID、サーバー秘密情報は未設定。Sandbox許可トークン、専用テストチームも未設定。課金制限を全体有効化していない。
+- ストリームライン購入はデフォルトのオンのまま。オフへの変更は、必要なStoreKit APIを含む**承認済み**バイナリが未確認として自動承認チェックに拒否された。キャンセル済み。`PurchaseIntent`は現行Swiftに未実装。外部購入を扱うプロモーション、再獲得オファー、条件付き価格、オファーコードは設定していない。将来これらを使う場合は、購入意図を受け取り、ログイン・対象チーム確認後に購入する導線を実装・検証し、承認済みビルドで設定を再確認する。
+- Apple商品画面のマルチシート購入は既定の許可状態を確認したが、未変更。現行の1購入者・1チームへの紐付けと整合する購入オプションを、販売開始前に確認する。
+- 商品の審査スクリーンショットと実機Sandbox購入・復元・更新・失効の確認は未完了。商品登録だけを販売開始・購入検証完了とは扱わない。
+- アプリ内購入キー一覧を確認し、既存は配車用の1件だけ。スコア用`Score Link Purchase Server`の生成フォームまで準備。認証情報の生成・ダウンロードは本人操作待ちで、サーバー秘密情報には未設定。配車用キーは変更していない。
+
+## サーバー設定（2026-12-12）
+
+- Apple画面で`Score Link Purchase Server`の生成と本人によるダウンロードを確認。Key IDは`8VBKQD2M2A`、Issuer IDは`f57e327d-83e8-418b-b07c-98b3e9823d1f`。秘密キーの本文は取得・表示していない。
+- 共用Supabaseプロジェクト`wfdwvvdyukczellzdakl`のEdge Function Secretsへ、`SCORE_APPLE_APP_ID=6845943422`、`SCORE_APPLE_GROUP_ID=22691315`、上記Key ID・Issuer ID、`SCORE_APPLE_ENVIRONMENT=Production`、`SCORE_APPLE_ENABLED=false`の6項目を保存し一覧反映を確認。
+- `SCORE_APPLE_PRIVATE_KEY`は名前だけ入力した状態で本人の貼り付け・保存待ち。購入検証は無効のまま。Sandbox許可トークンと専用テストチームは未設定。
+- 本番DBの読み取り確認で全体の課金制限`false`、テスト対象チーム0件、Apple契約0件。実購入・復元・通知検証前に販売開始や全体課金制限を有効にしない。
+
+## 購入・復元の実機確認準備（2026-12-12 14:37 JST）
+
+- 専用チーム「購入・復元確認用 2026-12-12」（`02ce96c4-3e12-434c-8590-5772e6f3f845`）を作成し、この1チームだけ`billing_test_teams`へ登録。全体の`enforced=false`を保持。
+- 上記チームの課金アカウントだけをSandbox許可対象に設定し、`SCORE_APPLE_ENABLED=true`を保存。環境はProductionのまま。実購入や契約の付与はまだ行っていない。
+- 本人が`SCORE_APPLE_PRIVATE_KEY`を保存したことは確認したが、事前リクエストが503。秘密値を出さない診断を追加し、本番ログで`private_key_format`を確認。PKCS8 PEM本文として不正な形式のため、本人による再入力待ち。保存成功は鍵の有効性を意味しない。
+- 診断を`score-apple-notifications` v6（JWTなし）・`score-apple-verify` v5（JWT必須）へ反映。エラー分類だけを出し、秘密値・例外本文・取引情報をログに出さない。署名・鍵・購入者の検証は保持。
+- 鍵の形式・P-256曲線・壊れた鍵の拒否・安全なログを含む関連17テストとlint成功。実購入、復元、サーバー反映、通知の正常処理は未確認。
+
+### 同日14:45 JSTの再確認
+
+- 本人の再保存（05:40:13 UTC）を確認したが、事前チェックは503のまま。固定分類を追加し、最新ログの`missing_begin_marker`でPEM開始行が保存値に含まれていないことを確認。秘密値そのものは取得・表示していない。
+- ダウンロード済みのスコア用p8ファイルをローカルでプログラム検証し、P-256秘密キーとして解析可能と確認。キー本文やハッシュは出力せず、検証の真偽だけを出力した。ファイルの破損ではなく、設定へのコピー範囲を修正する必要がある。
+- 診断版は通知v8・購入検証v7。関連17テストとTypeScriptチェック成功。iPhoneへログインコードを再送したが、本人入力待ち。購入・復元は未実行のまま。
+
+### 同日16:49 JSTの鍵設定・互換性修正
+
+- 05:47:51 UTCの再保存値は、ダウンロード済みの正しいP-256キーと一致することをハッシュの真偽だけで確認。コピー範囲の不備は解消した。
+- 次に本番Edge RuntimeのNode互換暗号APIで鍵の曲線詳細・JWK exportの互換性問題が判明。標準Web Cryptoの`importKey('pkcs8', ..., {name:'ECDSA', namedCurve:'P-256'}, false, ['sign'])`で検証する方式へ修正。異なる曲線・RSA・破損した鍵は引き続き拒否し、秘密キーは出力しない。
+- 設定取得を非同期に変更し、購入・通知の両経路が検証完了を待つよう修正。通知v11・購入検証v10へ反映。鍵読み込みで503だった同じ不正JWSが400になり、Apple SDKの署名検証による拒否まで進むことを本番で確認。正常なApple署名・実取引の検証完了とは区別する。
+- Vitest全193件・18ファイル、lint、TypeScriptチェック成功。
+- 本人がログインしたのはSafari版と確認。TestFlight版へ16:48 JSTにコードを再送し、アプリ内での本人ログイン待ち。購入・復元・契約反映は未実行。
+
+### 署名検証の実行環境分離（同日17:00 JST）
+
+- Apple Sandboxの`requestTestNotification`で正規TEST通知を発行。同じ通知がローカルNode.jsのApple SDKでは成功し、Edge Runtimeでは証明書チェーン処理で失敗することを確認。偽署名の拒否だけではこの互換性問題を検出できなかった。
+- `src/pages/api/apple-signed-data.ts`で署名検証だけをVercelのNode.js上のApple公式SDKへ移動。Appleルート証明書・オンライン失効確認・アプリID・環境の検証を保持。秘密キーやDB権限をこのAPIへ渡さない。
+- Supabase側の`apple-clients.ts`は固定のHTTPS検証URLだけを使用し、リダイレクトを拒否。Apple APIの認証JWTは標準Web CryptoでES256署名し、秘密キーをSupabaseから移動しない。購入者・商品・チーム・現在の契約状態・DB反映の制御は従来のEdge Functionに保持。
+- 197テスト・19ファイル、lint・TypeScriptチェック、iOS静的ビルド成功。ローカルAPIでAppleの正規TEST通知200、同じ通知の別環境指定400、偽署名400を確認。Web Crypto認証でApple Sandboxの存在しない取引への照会は4000006（無効な取引ID）を返した。
+- Web反映後に正規TEST通知のサーバー間受理を確認してから実購入へ進む。本人からTestFlightログイン完了の返信を受領したが、実機画面と購入・復元はこれから確認。

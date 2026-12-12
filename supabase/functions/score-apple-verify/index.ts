@@ -15,7 +15,7 @@ Deno.serve(async request=>{
   try{
     const input=await body(request);
     if(typeof input.teamId!=='string'||!APPLE_ACCOUNT_TOKEN_PATTERN.test(input.teamId))return json({error:'INVALID_TEAM'},400);
-    if(!getAppleBillingConfig())return json({error:'not_configured'},503);
+    if(!await getAppleBillingConfig())return json({error:'not_configured'},503);
     const {data:token,error}=await client.rpc('score_prepare_purchase',{p_team:input.teamId});
     if(error||typeof token!=='string')return json({error:error?.message.includes('BILLING_OWNER_MISMATCH')?'account_mismatch':'FORBIDDEN'},403);
     if(input.action==='prepare'){const plan=await client.rpc('score_team_plan',{p_team:input.teamId});if(plan.error)return json({error:'PLAN_UNAVAILABLE'},503);if(plan.data?.active)return json({error:'ALREADY_SUBSCRIBED'},409);return json({appAccountToken:token});}

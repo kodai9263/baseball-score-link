@@ -1,9 +1,6 @@
 import {beforeEach,describe,it,expect,vi} from 'vitest';
 const mocks=vi.hoisted(()=>({transaction:vi.fn(),renewal:vi.fn(),notification:vi.fn(),info:vi.fn(),statuses:vi.fn()}));
-vi.mock('@apple/app-store-server-library',async original=>{
-  const actual=await original<typeof import('@apple/app-store-server-library')>();
-  return {...actual,SignedDataVerifier:class{verifyAndDecodeTransaction=mocks.transaction;verifyAndDecodeRenewalInfo=mocks.renewal;verifyAndDecodeNotification=mocks.notification;},AppStoreServerAPIClient:class{getTransactionInfo=mocks.info;getAllSubscriptionStatuses=mocks.statuses;}};
-});
+vi.mock('../../supabase/functions/_shared/apple-clients.ts',()=>({createAppleClients:(config:unknown)=>({config,verifier:{verifyAndDecodeTransaction:mocks.transaction,verifyAndDecodeRenewalInfo:mocks.renewal,verifyAndDecodeNotification:mocks.notification},client:{getTransactionInfo:mocks.info,getAllSubscriptionStatuses:mocks.statuses}})}));
 vi.mock('../../supabase/functions/_shared/apple-config.ts',async original=>{
   const actual=await original<typeof import('../../supabase/functions/_shared/apple-config.ts')>();
   return {...actual,getAppleBillingConfig:()=>config};

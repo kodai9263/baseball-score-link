@@ -15,5 +15,8 @@ Deno.serve(async request=>{
       if(result.error)return json({error:'SAVE_FAILED'},503);
     }
     return json({received:true});
-  }catch(error){return json({error:'VERIFICATION_FAILED'},error instanceof AppleBillingError&&error.status===400?400:503);}
+  }catch(error){
+    console.error('score_apple_notification_failed', error instanceof AppleBillingError ? error.code : 'runtime');
+    return json({error:'VERIFICATION_FAILED'},error instanceof AppleBillingError&&error.status===400?400:503);
+  }
 });
