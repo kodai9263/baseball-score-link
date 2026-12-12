@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {TeamRole} from '@/lib/cloud-book';
 import {supabase} from '@/lib/supabase';
-import {billingError,confirmTeamPurchase,isNativeBilling,nativeBilling,prepareTeamPurchase,type TeamPlan} from '@/lib/team-plan';
+import {billingError,confirmTeamPurchases,isNativeBilling,nativeBilling,prepareTeamPurchase,type TeamPlan} from '@/lib/team-plan';
 export function TeamBilling({teamId,teamName,role,plan,onChanged}:{teamId:string;teamName:string;role:TeamRole;plan:TeamPlan|null;onChanged:()=>void}) {
   const [price,setPrice]=useState('');const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');const [error,setError]=useState('');const working=useRef(false);
   const native=isNativeBilling();
@@ -10,7 +10,7 @@ export function TeamBilling({teamId,teamName,role,plan,onChanged}:{teamId:string
     nativeBilling.product().then(p=>{if(live)setPrice(p.displayPrice);}).catch(()=>{if(live)setPrice('');});
     const reconcile=async(ids:string[])=>{
       if(!live||working.current||!supabase)return;working.current=true;setBusy(true);
-      try{for(const id of ids)await confirmTeamPurchase(supabase,teamId,id);if(live&&ids.length)onChanged();}
+      try{const result=await confirmTeamPurchases(supabase,teamId,ids);if(live&&ids.length){setError('');setMessage(result);onChanged();}}
       catch(e){if(live)setError(billingError(e));}finally{working.current=false;if(live)setBusy(false);}
     };
     const listener=nativeBilling.addListener('transactionAvailable',value=>{void reconcile([value.transactionId]);});
@@ -20,12 +20,16 @@ export function TeamBilling({teamId,teamName,role,plan,onChanged}:{teamId:string
   const run=async(restore:boolean)=>{
     if(working.current||!supabase)return;working.current=true;setBusy(true);setMessage('');setError('');
     try{
-      if(restore){const result=await nativeBilling.restore();for(const id of result.transactionIds)await confirmTeamPurchase(supabase,teamId,id);setMessage(result.transactionIds.length?'購入情報を確認しました。':'復元できる有効な購入はありません。');}
+      if(restore){
+        let result;
+        try{result=await nativeBilling.restore();}catch{setError('Appleから購入情報を取得できませんでした。Appleアカウントの確認を完了して、もう一度復元してください。現在のチームプランの利用状態は変わりません。');return;}
+        setMessage(await confirmTeamPurchases(supabase,teamId,result.transactionIds));
+      }
       else{const token=await prepareTeamPurchase(supabase,teamId);const result=await nativeBilling.purchase({appAccountToken:token});
         if(result.status==='cancelled'){setMessage('購入をキャンセルしました。');return;}
         if(result.status==='pending'){setMessage('Apple側の購入承認待ちです。完了すると自動で反映します。');return;}
         if(!result.transactionId)throw new Error('verification_unavailable');
-        await confirmTeamPurchase(supabase,teamId,result.transactionId);setMessage('購入情報を確認しました。');
+        setMessage(await confirmTeamPurchases(supabase,teamId,[result.transactionId]));
       }
       onChanged();
     }catch(e){setError(billingError(e));}finally{working.current=false;setBusy(false);}

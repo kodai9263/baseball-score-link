@@ -43,5 +43,14 @@ export async function prepareTeamPurchase(client:SupabaseClient,teamId:string) {
 export async function confirmTeamPurchase(client:SupabaseClient,teamId:string,transactionId:string,plugin:Pick<BillingPlugin,'finish'>=nativeBilling) {
   const result=await invoke(client,{action:'verify',teamId,transactionId});
   if(result.verified!==true)throw new Error('verification_unavailable');
-  await plugin.finish({transactionId});
+  // 契約はここで確認済み。端末の取引完了だけが失敗しても購入失敗とは表示しない。
+  // unfinishedに残るため、次回起動の再確認で完了を再試行できる。
+  try{await plugin.finish({transactionId});return {finished:true};}
+  catch{return {finished:false};}
+}
+export const purchaseConfirmationMessage=(finished:boolean)=>finished?'購入情報を確認しました。':'購入情報を確認しました。端末側の同期は次回起動時に再試行します。';
+export async function confirmTeamPurchases(client:SupabaseClient,teamId:string,ids:string[],plugin:Pick<BillingPlugin,'finish'>=nativeBilling) {
+  let finished=true;
+  for(const id of new Set(ids)){const result=await confirmTeamPurchase(client,teamId,id,plugin);finished=result.finished&&finished;}
+  return ids.length?purchaseConfirmationMessage(finished):'復元できる有効な購入はありません。';
 }
