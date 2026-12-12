@@ -127,3 +127,10 @@ Webフロントエンドの本番デプロイ・Git pushは未実施。
 - Supabase側の`apple-clients.ts`は固定のHTTPS検証URLだけを使用し、リダイレクトを拒否。Apple APIの認証JWTは標準Web CryptoでES256署名し、秘密キーをSupabaseから移動しない。購入者・商品・チーム・現在の契約状態・DB反映の制御は従来のEdge Functionに保持。
 - 197テスト・19ファイル、lint・TypeScriptチェック、iOS静的ビルド成功。ローカルAPIでAppleの正規TEST通知200、同じ通知の別環境指定400、偽署名400を確認。Web Crypto認証でApple Sandboxの存在しない取引への照会は4000006（無効な取引ID）を返した。
 - Web反映後に正規TEST通知のサーバー間受理を確認してから実購入へ進む。本人からTestFlightログイン完了の返信を受領したが、実機画面と購入・復元はこれから確認。
+
+### 本番の通知成功・ログインメールの確認（同日17:09 JST）
+
+- コミット`56502b6`をmainへpushし、Vercel本番の`/api/apple-signed-data`で正規TEST通知200を確認。Edge Function通知v14・購入検証v11へ反映。
+- Edge Function経由で正規Apple通知200・偽署名400を確認。さらにAppleへ新しいSandbox TEST通知を要求し、Appleの`getTestNotificationStatus`が`SUCCESS`を返すことを確認（attemptDate `1797062944104`）。正規署名・オンライン証明書検証・Appleからの実配送まで成功。
+- 本人からログインメール未着の申告。SupabaseのOTP送信は16:48・16:58とも200。Gmailの正しい宛先アカウントで、件名「Your Magic Link」、差出人「Carpool」のメール4件が迷惑メールに入っていることを確認。最新16:58のメールを開いて、コードは本人入力へ引き渡した。共用SMTP・テンプレートは変更していない。
+- 実購入・復元・契約のDB反映は引き続き未実行。TEST通知成功を購入成功として扱わない。
