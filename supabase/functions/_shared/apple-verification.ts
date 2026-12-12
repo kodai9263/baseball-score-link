@@ -177,9 +177,11 @@ export function verifyApplePurchase(
       let result;
       try { result = await clients.client.getTransactionInfo(input.transactionId); }
       catch (error) {
-        // AppleがProductionに取引なしと回答した場合だけ、許可された審査アカウントを再確認する。
+        // 初回公開前はProduction API自体が401を返す。許可済み審査アカウントだけSandboxで再検証する。
+        // 再取得後もApple署名・商品・所有者の検証は必須で、401だけで購入を認めない。
         if (config.environment !== 'Production' || !sandboxAllowed(config, expectedAppAccountToken)
-          || !(error instanceof APIException) || error.apiError !== APIError.TRANSACTION_ID_NOT_FOUND) throw error;
+          || !(error instanceof APIException)
+          || (error.apiError !== APIError.TRANSACTION_ID_NOT_FOUND && error.httpStatusCode !== 401)) throw error;
         clients = createClients({ ...config, environment: 'Sandbox' });
         result = await clients.client.getTransactionInfo(input.transactionId);
       }

@@ -28,7 +28,11 @@ export function createAppleClients(config:AppleBillingConfig) {
     const host=config.environment==='Sandbox'?'https://api.storekit-sandbox.apple.com':'https://api.storekit.apple.com';
     const response=await fetch(`${host}/inApps/v1/${path}`,{redirect:'error',signal:AbortSignal.timeout(12_000),headers:{Authorization:`Bearer ${await appleAuthorization(config)}`}});
     const result=await response.json().catch(()=>null);
-    if(!response.ok)throw new APIException(response.status,typeof result?.errorCode==='number'?result.errorCode:undefined);
+    if(!response.ok){
+      // URL末尾の取引ID・認証トークン・応答本文はログに出さない。
+      console.error('score_apple_api_failed',config.environment,path.startsWith('transactions/')?'transaction':'subscription',response.status,typeof result?.errorCode==='number'?result.errorCode:'no_code');
+      throw new APIException(response.status,typeof result?.errorCode==='number'?result.errorCode:undefined);
+    }
     if(!result||typeof result!=='object')throw new AppleBillingError('verification_unavailable');
     return result as T;
   }

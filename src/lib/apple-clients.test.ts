@@ -6,7 +6,7 @@ const pair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
 const config: AppleBillingConfig = { environment: 'Sandbox', bundleId: 'com.kodai.baseballscorelink', appAppleId: 6845943422,
   subscriptionGroupId: '22691315', products: { monthly: 'com.kodai.baseballscorelink.team.monthly' }, keyId: 'ABCDEFGHIJ',
   issuerId: '10000000-0000-0000-0000-000000000001', privateKey: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(), sandboxReviewAccountTokens: [] };
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe('Apple接続先と署名の分離', () => {
   it('Apple APIだけに有効なES256トークンを渡す', async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json({ signedTransactionInfo: 'signed' }));
@@ -43,5 +43,11 @@ describe('Apple接続先と署名の分離', () => {
     const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
     expect(() => createAppleClients(config).client.getTransactionInfo('../notifications/test')).toThrow();
     expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('Appleのエラー番号を保持し、診断ログへ取引IDや応答本文を含めない', async () => {
+    const logger = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ errorCode: 4040010, errorMessage: 'private response' }, { status: 404 })));
+    await expect(createAppleClients(config).client.getTransactionInfo('987654321')).rejects.toMatchObject({ httpStatusCode: 404, apiError: 4040010 });
+    expect(logger).toHaveBeenCalledExactlyOnceWith('score_apple_api_failed', 'Sandbox', 'transaction', 404, 4040010);
   });
 });
