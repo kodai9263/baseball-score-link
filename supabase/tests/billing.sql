@@ -1,5 +1,9 @@
 \set ON_ERROR_STOP on
 begin;
+-- 本番と同じく暗黙のPUBLIC権限に依存しない状態で、サーバー用の修正を検証する。
+revoke usage on schema public from public,service_role;
+grant usage on schema public to authenticated,anon;
+\ir ../billing-schema-access.sql
 create function public.billing_assert(ok boolean,label text) returns void language plpgsql as $$ begin if ok is distinct from true then raise exception 'FAILED: %',label; end if; end $$;
 create function public.billing_denied(command text,expected text) returns void language plpgsql as $$ begin
  begin execute command; exception when others then if position(expected in sqlerrm)>0 then return; else raise; end if; end;

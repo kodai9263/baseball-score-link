@@ -75,7 +75,7 @@ Webフロントエンドの本番デプロイ・Git pushは未実施。
 
 ## ローカルDBの再現手順
 
-既存のテスト専用DBに対し、初回は`tests/bootstrap.sql`、基礎スキーマ、課金SQLの順で準備する。`service_role`のテスト用ロールも必要。以降は`billing-isolation.sql`、`billing-hardening.sql`、`tests/account-bootstrap.sql`、`account-deletion.sql`、`billing-test-teams.sql`、`billing-owner-recovery.sql`を順に適用する。
+既存のテスト専用DBに対し、初回は`tests/bootstrap.sql`、基礎スキーマ、課金SQLの順で準備する。`service_role`のテスト用ロールも必要。以降は`billing-isolation.sql`、`billing-hardening.sql`、`billing-schema-access.sql`、`tests/account-bootstrap.sql`、`account-deletion.sql`、`billing-test-teams.sql`、`billing-owner-recovery.sql`を順に適用する。
 
 `tests/team_cloud.sql`、`tests/billing.sql`、`tests/account-deletion.sql`はいずれもトランザクションをROLLBACKする。`tests/account-bootstrap.sql`は配車と認証の最小構成を再現するためのローカル専用SQLであり、本番に適用しない。
 
@@ -142,3 +142,13 @@ Webフロントエンドの本番デプロイ・Git pushは未実施。
 - `apple-verification.ts`を修正し、明示的にSandboxを許可したアカウントだけ、Productionの401でもSandboxを再照会する。Apple署名・環境・商品・購入所有者・現在の状態の検証は維持。未許可アカウントの401、別所有者の購入の拒否を回帰テストへ追加。
 - 購入検証v13へ修正を反映。通知v15は診断ログ追加のみ。全201テスト・19ファイル、lint、TypeScriptチェック成功。
 - 修正後の「購入を復元」を開始したが、Appleが再度パスワードを要求。07:12時点で本人入力待ち。修正後の復元成功・DB反映・チーム保存は未確認。全体の課金制限や一般販売は有効にしていない。
+
+### 実購入の反映・共有保存成功（2026-12-13 07:39 JST）
+
+- 本人の再認証後の復元は503。Appleの実SUBSCRIBED通知を取得し、同じ購入・通知検証コードで正規署名とSandboxのactive契約を確認できた。通知エンドポイントの再処理では`SAVE_FAILED`となり、PostgreSQLログは`permission denied for schema public`だった。
+- `service_role`は購入反映RPCのEXECUTEを持っていたが、`public`スキーマのUSAGEが欠けていた。`billing-schema-access.sql`を追加し、本番へ`score_billing_service_schema_access`として適用。一般ユーザーと匿名ユーザーの購入反映RPCの実行権限は引き続きfalse。スコアの課金テーブルへの直接権限は追加していない。
+- 一時PostgreSQLで暗黙のPUBLIC権限を外して同じ条件を再現し、修正適用後のチーム共有・課金（所有者、期限切れ、返金、再送）・退会のSQLテストが全て成功。一時サーバーは停止済み。
+- 正規のApple SUBSCRIBED通知を既存の通知処理へ再送して200/receivedを確認。DBはSandbox・activeの1契約、専用テストチームの有効判定true、期限は2026-12-14 07:00:54 JST。全体の課金制限はfalseのまま。
+- 実機TestFlightとWebの両方で「チームプラン 利用中」「利用期限：2026/12/14」を確認。Webで確認用の9選手・1試合とレフト前ヒット1件を保存し、再読み込み後に専用チームを再選択して記録の維持を確認。DBはrevision=2、選手18人（相手の仮名9人を含む）、試合1件。
+- 残る実機確認：修正後の「購入を復元」の成功表示。iPhoneミラーリングの読み取りは可能だがクリックが`noWindowsAvailable`で失敗するため、本人操作を依頼中。実機に残る赤字は修正前の失敗表示で、復元成功とは扱わない。
+- セキュリティ診断は課金表の意図的な直接アクセス禁止、本人・所属確認付きSECURITY DEFINER RPC、および既存の漏えいパスワード保護未有効の指摘。今回の権限付与で一般ユーザーの購入反映権限が増えていないことを実DBで確認した。
