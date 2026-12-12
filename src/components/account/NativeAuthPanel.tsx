@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import { describeAuthFailure } from "@/lib/auth-error";
 import { confirmEmailCode, requestEmailCode } from "@/lib/email-code-auth";
+import { PasswordLogin } from './PasswordLogin';
 
 export function NativeAuthPanel({ onUseLocal }: { onUseLocal: () => void }) {
   const [email, setEmail] = useState("");
@@ -49,5 +50,6 @@ export function NativeAuthPanel({ onUseLocal }: { onUseLocal: () => void }) {
       <button type="button" disabled={busy} className="min-h-11 underline" onClick={() => { setSentTo(""); setToken(""); setError(""); }}>メールアドレスを変更</button>
     </form> : null}
     {error ? <p role="alert" className="text-sm text-action">{error}</p> : null}
+    <PasswordLogin disabled={busy} onBusyChange={setBusy}/>
   </div>;
 }

@@ -8,13 +8,14 @@ import {
   getAuthFailureLog,
 } from "@/lib/auth-error";
 import { supabase } from "@/lib/supabase";
+import { PasswordLogin } from './PasswordLogin';
 
 export function AuthPanel({ onUseLocal }: { onUseLocal: () => void }) {
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
   const googleButton = useRef<HTMLDivElement>(null);
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
-  const [busy, setBusy] = useState<"google" | "email" | null>(null);
+  const [busy, setBusy] = useState<"google" | "email" | "password" | null>(null);
   const [error, setError] = useState("");
   const [googleReady, setGoogleReady] = useState(false);
 
@@ -176,6 +177,7 @@ export function AuthPanel({ onUseLocal }: { onUseLocal: () => void }) {
           ) : null}
         </form>
       </details>
+      <PasswordLogin disabled={busy!==null} onBusyChange={value=>setBusy(value?'password':null)}/>
       <p className="text-xs text-muted">共有端末で使う場合は、使い終わったらログアウトしてください。</p>
       {error ? (
         <p role="alert" className="text-action">
